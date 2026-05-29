@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model Clinic {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users         User[]
+  patients      Patient[]
+  visits        Visit[]
+  prescriptions Prescription[]
+  auditLogs     AuditLog[]
+  appointments  Appointment[]
+  followUps     FollowUp[]
+
+  @@map("clinics")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  clinicId     String   @map("clinic_id")
+  name         String   @default("")
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   // 'DOCTOR' or 'STAFF'
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id])
+  visits       Visit[]
+  auditLogs    AuditLog[]
+  appointments Appointment[]
+
+  @@map("users")
+}
+
+model Patient {
+  id             String    @id @default(uuid())
+  clinicId       String    @map("clinic_id")
+  fullName       String    @map("full_name")
+  phone          String
+  dob            DateTime?
+  gender         String?
+  allergies      String?   @default("")
+  medicalHistory String?   @default("") @map("medical_history")
+  bloodGroup     String?   @default("") @map("blood_group")
+  chronicConditions String? @default("") @map("chronic_conditions")
+  surgicalHistory   String? @default("") @map("surgical_history")
+  emergencyContact  String? @default("") @map("emergency_contact")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id])
+  visits       Visit[]
+  appointments Appointment[]
+  vitalSigns   VitalSign[]
+  followUps    FollowUp[]
+
+  @@unique([clinicId, phone])
+  @@index([clinicId, phone])
+  @@index([clinicId, fullName])
+  @@map("patients")
+}
+
+model FollowUp {
+  id          String   @id @default(uuid())
+  clinicId    String   @map("clinic_id")
+  patientId   String   @map("patient_id")
+  visitId     String?  @map("visit_id")
+  dueDate     String   @map("due_date") // YYYY-MM-DD
+  reason      String
+  status      String   @default("PENDING") // PENDING, COMPLETED, MISSED
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  clinic  Clinic  @relation(fields: [clinicId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([clinicId, dueDate])
+  @@map("follow_ups")
+}
+
+model Appointment {
+  id          String   @id @default(uuid())
+  clinicId    String   @map("clinic_id")
+  patientId   String   @map("patient_id")
+  doctorId    String   @map("doctor_id")
+  date        String   // YYYY-MM-DD
+  timeSlot    String   @map("time_slot") // e.g. "09:00", "09:30"
+  status      String   @default("SCHEDULED") // SCHEDULED, COMPLETED, CANCELLED, NO_SHOW
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  clinic  Clinic  @relation(fields: [clinicId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+  doctor  User    @relation(fields: [doctorId], references: [id])
+
+  @@index([clinicId, date])
+  @@map("appointments")
+}
+
+model VitalSign {
+  id          String   @id @default(uuid())
+  clinicId    String   @map("clinic_id")
+  patientId   String   @map("patient_id")
+  visitId     String?  @map("visit_id")
+  bpSystolic  Int?     @map("bp_systolic")
+  bpDiastolic Int?     @map("bp_diastolic")
+  temperature Float?
+  weight      Float?
+  pulse       Int?
+  spo2        Int?
+  recordedAt  DateTime @default(now()) @map("recorded_at")
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@map("vital_signs")
+}
+
+model Visit {
+  id        String   @id @default(uuid())
+  clinicId  String   @map("clinic_id")
+  patientId String   @map("patient_id")
+  doctorId  String   @map("doctor_id")
+  notes     String
+  visitDate DateTime @default(now()) @map("visit_date")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  clinic       Clinic             @relation(fields: [clinicId], references: [id])
+  patient      Patient            @relation(fields: [patientId], references: [id])
+  doctor       User               @relation(fields: [doctorId], references: [id])
+  prescription Prescription?
+  prescriptionItems PrescriptionItem[]
+
+  @@map("visits")
+}
+
+model PrescriptionItem {
+  id           String @id @default(uuid())
+  visitId      String @map("visit_id")
+  medicineName String @map("medicine_name")
+  dosage       String // e.g. "500mg"
+  frequency    String // e.g. "Twice daily"
+  duration     String // e.g. "5 days"
+  instructions String? // e.g. "After food"
+
+  visit Visit @relation(fields: [visitId], references: [id])
+
+  @@map("prescription_items")
+}
+
+model Prescription {
+  id         String   @id @default(uuid())
+  clinicId   String   @map("clinic_id")
+  visitId    String   @unique @map("visit_id")
+  s3FileKey  String   @map("s3_file_key")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+  visit  Visit  @relation(fields: [visitId], references: [id])
+
+  @@map("prescriptions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  clinicId   String   @map("clinic_id")
+  userId     String?  @map("user_id")
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  details    String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  clinic Clinic @relation(fields: [clinicId], references: [id])
+  user   User?  @relation(fields: [userId], references: [id])
+
+  @@map("audit_logs")
+}
